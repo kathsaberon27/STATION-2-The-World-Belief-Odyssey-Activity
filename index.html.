@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The World Belief Odyssey</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Quicksand:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --text-color: #f8fafc;
+            --primary-font: 'Quicksand', sans-serif;
+            --title-font: 'Cinzel', serif;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--primary-font);
+            overflow: hidden; /* Prevent scrolling, game handles it */
+            touch-action: none; /* Prevent default touch actions like pinch-zoom */
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+        }
+
+        canvas {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            /* Soft rounded corners for the game view */
+            border-radius: 12px;
+            /* Ensure crisp rendering for pixel art style if used, or smooth for shapes */
+            image-rendering: optimizeQuality;
+        }
+
+        /* UI Layer positioned absolute over the canvas */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks pass through to canvas when not on UI elements */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 1rem;
+            box-sizing: border-box;
+            z-index: 10;
+        }
+
+        /* Top Bar: Compass, Crystals, Level Info */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: auto; /* Re-enable pointer events for interactive UI */
+        }
+
+        .panel {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            transition: all 0.3s ease;
+        }
+
+        .title-text {
+            font-family: var(--title-font);
+            font-size: 1.5rem;
+            font-weight: 700;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 0.25rem;
+        }
+
+        .subtitle-text {
+            font-size: 0.875rem;
+            color: #cbd5e1;
+        }
+
+        .crystal-inventory {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .crystal-slot {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px dashed rgba(255, 255, 255, 0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2rem;
+            transition: all 0.5s ease;
+        }
+
+        .crystal-slot.filled {
+            border-style: solid;
+            background: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 0 10px currentColor;
+            animation: pulse 2s infinite;
+        }
+
+        /* Dialogue / Message Box at bottom */
+        #dialogue-box {
+            align-self: center;
+            width: 90%;
+            max-width: 800px;
+            min-height: 100px;
+            margin-bottom: 2rem;
+            display: flex;
+            flex-direction: column;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.4s ease, transform 0.4s ease;
+            pointer-events: auto;
+            border-left: 4px solid #facc15;
+        }
+
+        #dialogue-box.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .speaker-name {
+            font-family: var(--title-font);
+            font-weight: 700;
+            color: #facc15; /* Yellow for prominence */
+            margin-bottom: 0.5rem;
+            font-size: 1.1rem;
+        }
+
+        .dialogue-text {
+            font-size: 1.1rem;
+            line-height: 1.5;
+            color: #f1f5f9;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s;
+            font-family: var(--primary-font);
+            pointer-events: auto;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        /* Screens (Title, Pause, Info) */
+        .overlay-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            transition: opacity 0.5s ease;
+            text-align: center;
+            padding: 2rem;
+        }
+
+        .overlay-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .main-title {
+            font-family: var(--title-font);
+            font-size: 4rem;
+            background: linear-gradient(to right, #facc15, #fb923c, #f43f5e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 1rem;
+            animation: float 4s ease-in-out infinite;
+        }
+
+        /* Animations */
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 5px currentColor; }
+            50% { box-shadow: 0 0 15px currentColor, inset 0 0 5px currentColor; }
+            100% { box-shadow: 0 0 5px currentColor; }
+        }
+
+        /* Mobile Controls */
+        #mobile-controls {
+            display: none;
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            z-index: 20;
+            pointer-events: auto;
+        }
+
+        .d-pad {
+            display: grid;
+            grid-template-columns: repeat(3, 50px);
+            grid-template-rows: repeat(3, 50px);
+            gap: 5px;
+        }
+
+        .d-btn {
+            background: rgba(255,255,255,0.2);
+            border: 2px solid rgba(255,255,255,0.4);
+            border-radius: 8px;
+            color: white;
+            font-size: 1.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        .d-btn:active { background: rgba(255,255,255,0.5); }
+        .d-up { grid-column: 2; grid-row: 1; }
+        .d-left { grid-column: 1; grid-row: 2; }
+        .d-right { grid-column: 3; grid-row: 2; }
+        .d-down { grid-column: 2; grid-row: 3; }
+
+        #action-btn {
+            display: none;
+            position: absolute;
+            bottom: 40px;
+            right: 40px;
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: rgba(250, 204, 21, 0.4);
+            border: 2px solid #facc15;
+            color: white;
+            font-weight: bold;
+            font-size: 1.2rem;
+            z-index: 20;
+            pointer-events: auto;
+            touch-action: manipulation;
+            justify-content: center;
+            align-items: center;
+        }
+        #action-btn:active { background: rgba(250, 204, 21, 0.8); }
+
+        @media (max-width: 768px) {
+            #mobile-controls { display: block; }
+            #action-btn { display: flex; }
+            .main-title { font-size: 2.5rem; }
+            #dialogue-box { width: 95%; margin-bottom: 120px; } /* Room for controls */
+        }
+        
+        /* Transition effect overlay */
+        #level-transition {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000;
+            z-index: 40;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 1s ease-in-out;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- The Game Canvas -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- UI Layer overlay -->
+        <div id="ui-layer">
+            <div class="top-bar">
+                <div class="panel" id="level-info-panel">
+                    <div class="title-text" id="level-title">The Library of Clouds</div>
+                    <div class="subtitle-text" id="level-subtitle">Prologue</div>
+                </div>
+
+                <div class="panel">
+                    <div class="subtitle-text text-right mb-1">World Compass</div>
+                    <div class="crystal-inventory" id="compass-slots">
+                        <!-- Slots generated by JS based on realms -->
+                    </div>
+                </div>
+            </div>
+
+            <div id="dialogue-box" class="panel">
+                <div class="speaker-name" id="speaker-name">Wise Guide</div>
+                <div class="dialogue-text" id="dialogue-content">
+                    "The world is connected by countless beliefs, traditions, and ideas. Long ago, the World Compass united them all."
+                </div>
+                <div class="mt-4 text-right text-sm text-gray-400 animate-pulse">Press [SPACE] or Click/Tap here to continue</div>
+            </div>
+        </div>
+
+        <!-- Mobile Controls (Hidden on desktop) -->
+        <div id="mobile-controls">
+            <div class="d-pad">
+                <div class="d-btn d-up" id="btn-up">↑</div>
+                <div class="d-btn d-left" id="btn-left">←</div>
+                <div class="d-btn d-right" id="btn-right">→</div>
+                <div class="d-btn d-down" id="btn-down">↓</div>
+            </div>
+        </div>
+        <div id="action-btn">ACT</div>
+
+        <!-- Fade transition -->
+        <div id="level-transition"></div>
+
+        <!-- Start/Title Screen -->
+        <div id="start-screen" class="overlay-screen">
+            <h1 class="main-title">The World Belief Odyssey</h1>
+            <p class="text-xl max-w-2xl text-gray-300 mb-8 leading-relaxed">
+                Journey through magical realms inspired by the major world religions. 
+                Discover their gifts to humanity, restore the shattered World Compass, and bring harmony back to the world.
+            </p>
+            <p class="text-md text-gray-400 mb-8 italic">
+                An educational exploration of shared human heritage.
+            </p>
+            <button class="btn text-xl px-8 py-4 rounded-full" id="start-btn">Begin Journey</button>
+        </div>
+
+        <!-- Encyclopedia / Info Screen (Hidden by default) -->
+        <div id="encyclopedia-screen" class="overlay-screen hidden" style="background: rgba(15, 23, 42, 0.98);">
+            <div class="w-full max-w-4xl max-h-[80vh] overflow-y-auto bg-slate-800 p-8 rounded-xl shadow-2xl border border-slate-600 relative pointer-events-auto">
+                <button id="close-encyclopedia" class="absolute top-4 right-4 text-gray-400 hover:text-white text-2xl font-bold">&times;</button>
+                <h2 class="title-text text-3xl mb-6 border-b border-slate-600 pb-2 text-yellow-400" id="encyclopedia-title">Book of Wisdom</h2>
+                <div id="encyclopedia-content" class="text-left space-y-4 text-lg text-slate-200">
+                    <!-- Dynamic Content -->
+                </div>
+            </div>
+        </div>
+        
+        <!-- Victory Screen -->
+        <div id="victory-screen" class="overlay-screen hidden">
+            <h1 class="main-title" style="font-size: 3rem;">Harmony Restored</h1>
+            <div class="max-w-2xl bg-slate-800 p-8 rounded-xl border border-yellow-500/50 shadow-[0_0_30px_rgba(234,179,8,0.2)]">
+                <p class="text-xl text-yellow-100 mb-6 leading-relaxed">
+                    "Different beliefs, shared humanity. By learning from one another, we build a more understanding, compassionate, and united world."
+                </p>
+                <p class="text-md text-gray-300 mb-8">
+                    You have restored the World Compass by gathering wisdom from across the realms.
+                </p>
+                <button class="btn text-lg" onclick="location.reload()">Play Again</button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * Game Constants & Configuration
+         */
+        const TILE_SIZE = 48; // Base unit for grid
+        const CANVAS_WIDTH = 960;
+        const CANVAS_HEIGHT = 640;
+        
+        // Define the realms based on the prompt
+        const REALMS = [
+            {
+                id: 'prologue',
+                name: 'The Library of Clouds',
+                subtitle: 'Opening Scene',
+                themeColor: '#e0f2fe',
+                bgColor: '#0f172a',
+                crystalColor: null, // No crystal to collect here
+                introDialogue: [
+                    { speaker: 'Wise Guide', text: 'Welcome, young traveler. You stand in the Library of Clouds, repository of humanity\'s shared dreams.' },
+                    { speaker: 'Wise Guide', text: 'The world is connected by countless beliefs, traditions, and ideas. Long ago, the World Compass united them all.' },
+                    { speaker: 'Wise Guide', text: 'But its pieces have scattered across time and realms. Without it, harmony fades.' },
+                    { speaker: 'Wise Guide', text: 'I entrust you with this map. Travel through each realm, discover their gifts to humanity, and restore the compass.' },
+                    { speaker: 'Wise Guide', text: 'Use [W,A,S,D] or [Arrows] to move. Walk towards the glowing portal to begin.' }
+                ]
+            },
+            {
+                id: 'buddhism',
+                name: 'The Garden of Compassion',
+                subtitle: 'Inspired by Buddhism',
+                themeColor: '#f9a8d4', // Pink/Blossom
+                bgColor: '#fdf2f8',
+                crystalName: 'Wisdom Lotus',
+                crystalColor: '#ec4899', // Pink
+                symbol: '🌸',
+                concept: 'Mindfulness & Peace',
+                introDialogue: [
+                    { speaker: 'Monk', text: 'Welcome to the Garden of Compassion. Here, we seek peace through mindfulness.' },
+                    { speaker: 'Monk', text: 'The Wisdom Lotus Crystal is guarded by a restless forest spirit. You must calm it.' },
+                    { speaker: 'Monk', text: 'Gather the floating lotus flowers and return them to the pond to learn stillness.' }
+                ],
+                encyclopedia: `
+                    <strong>Buddhism</strong> emphasizes compassion, mindfulness, and the pursuit of inner peace (Nirvana). 
+                    It teaches nonviolence and the importance of meditation. Its contributions to the modern world include 
+                    practices for mental well-being, profound philosophical insights on the nature of suffering, and a deep respect for all living things.
+                `
+            },
+            {
+                id: 'hinduism',
+                name: 'The Kingdom of Dharma',
+                subtitle: 'Inspired by Hinduism',
+                themeColor: '#fbbf24', // Golden/Yellow
+                bgColor: '#fffbeb',
+                crystalName: 'Dharma Gem',
+                crystalColor: '#eab308', // Gold
+                symbol: '🦚',
+                concept: 'Duty & Festivals',
+                introDialogue: [
+                    { speaker: 'Festival Artisan', text: 'Namaste! Our festival is in disarray, and the Dharma Gem is hidden within the grand design.' },
+                    { speaker: 'Festival Artisan', text: 'Dharma means doing one\'s duty with righteousness. Help us rebuild the celebration area.' },
+                    { speaker: 'Festival Artisan', text: 'Collect the scattered rangoli patterns to restore the festival grounds.' }
+                ],
+                encyclopedia: `
+                    <strong>Hinduism</strong> is one of the world's oldest belief systems, rich in diverse traditions, philosophies, and vibrant festivals like Diwali. 
+                    It introduced concepts like Dharma (duty/righteousness) and Karma. It has profoundly influenced art, literature, yoga, and early mathematics (including the concept of zero).
+                `
+            },
+            {
+                id: 'islam',
+                name: 'The Desert of Knowledge',
+                subtitle: 'Inspired by Islam',
+                themeColor: '#34d399', // Emerald Green
+                bgColor: '#ecfdf5',
+                crystalName: 'Crescent Crystal',
+                crystalColor: '#10b981', // Green
+                symbol: '🌙',
+                concept: 'Science & Charity',
+                introDialogue: [
+                    { speaker: 'Scholar', text: 'Peace be upon you. You have arrived at the oasis of the Great Library.' },
+                    { speaker: 'Scholar', text: 'Knowledge and charity are pillars of our way. But the library scrolls are scattered by a sandstorm.' },
+                    { speaker: 'Scholar', text: 'Find the lost scrolls of astronomy and medicine before sunset to reveal the Crescent Crystal.' }
+                ],
+                encyclopedia: `
+                    <strong>Islam</strong> places a strong emphasis on charity (Zakat), community, and the pursuit of knowledge. 
+                    During the Golden Age, Islamic scholars made monumental contributions to astronomy, medicine, mathematics (algebra), 
+                    architecture (magnificent domes and geometric art), and the preservation of ancient Greek and Roman texts.
+                `
+            },
+            {
+                id: 'christianity',
+                name: 'The Kingdom of Light',
+                subtitle: 'Inspired by Christianity',
+                themeColor: '#60a5fa', // Blue
+                bgColor: '#eff6ff',
+                crystalName: 'Hope Crystal',
+                crystalColor: '#3b82f6', // Blue
+                symbol: '⛪',
+                concept: 'Charity & Community',
+                introDialogue: [
+                    { speaker: 'Village Helper', text: 'Greetings! The light of our cathedral\'s stained glass has faded.' },
+                    { speaker: 'Village Helper', text: 'We believe in loving our neighbors and helping those in need.' },
+                    { speaker: 'Village Helper', text: 'Deliver these supplies to the needy villagers to restore the window\'s colors and find the Hope Crystal.' }
+                ],
+                encyclopedia: `
+                    <strong>Christianity</strong> teaches love, compassion, and charity towards others. 
+                    Historically, it has played a major role in the development of community service, founding early hospitals and universities. 
+                    It has also deeply influenced Western art, music (choirs), and architecture (grand cathedrals).
+                `
+            },
+            {
+                id: 'judaism',
+                name: 'The Ancient Scroll Valley',
+                subtitle: 'Inspired by Judaism',
+                themeColor: '#818cf8', // Indigo
+                bgColor: '#eef2ff',
+                crystalName: 'Wisdom Scroll',
+                crystalColor: '#6366f1', // Indigo
+                symbol: '📜',
+                concept: 'Law & Ethics',
+                introDialogue: [
+                    { speaker: 'Historian', text: 'Shalom. The stones here hold ancient laws and stories of our people.' },
+                    { speaker: 'Historian', text: 'Our tradition values education, community, and ethical living based on the Torah.' },
+                    { speaker: 'Historian', text: 'Decode the symbolic messages carved in the stone monuments to unlock the Great Archive and claim the Wisdom Scroll.' }
+                ],
+                encyclopedia: `
+                    <strong>Judaism</strong> is a foundational monotheistic religion that emphasizes ethics, law, and social justice. 
+                    It places a profound value on scholarship, history, and community. Its moral frameworks, such as the Ten Commandments, 
+                    have significantly shaped global legal and ethical systems.
+                `
+            },
+            {
+                id: 'taoism',
+                name: 'The Harmony Mountains',
+                subtitle: 'Inspired by Confucianism & Taoism',
+                themeColor: '#34d399', // Teal/Cyan
+                bgColor: '#f0fdfa',
+                crystalName: 'Yin-Yang Crystal',
+                crystalColor: '#14b8a6', // Teal
+                symbol: '☯️',
+                concept: 'Balance & Respect',
+                introDialogue: [
+                    { speaker: 'Elder', text: 'Observe the flow of the river and the stillness of the mountain. All things need balance.' },
+                    { speaker: 'Elder', text: 'Respect for family and harmony with nature are the keys to a good life.' },
+                    { speaker: 'Elder', text: 'Restore the balance of the elements in the garden to summon the Yin-Yang Crystal.' }
+                ],
+                encyclopedia: `
+                    <strong>Confucianism and Taoism</strong> are philosophies that focus on harmony. 
+                    Confucianism emphasizes respect for elders, family bonds, and moral leadership in society. 
+                    Taoism focuses on living in balance with the natural world (the Dao). Together, they have influenced concepts of 
+                    social order, nature conservation, and holistic well-being.
+                `
+            },
+            {
+                id: 'finale',
+                name: 'The Hall of Unity',
+                subtitle: 'Shared Human Heritage',
+                themeColor: '#ffffff', // White/All colors
+                bgColor: '#1e293b',
+                crystalName: null,
+                crystalColor: null,
+                symbol: '🌍',
+                concept: 'Unity in Diversity',
+                introDialogue: [
+                    { speaker: 'Wise Guide', text: 'You have gathered the wisdom of the realms. You now hold the pieces of the World Compass.' },
+                    { speaker: 'Wise Guide', text: 'Look around. Elements from every tradition exist here together.' },
+                    { speaker: 'Wise Guide', text: 'Place the crystals in the center mosaic to restore the compass and bring harmony to the world.' }
+                ],
+                encyclopedia: `
+                    <strong>The World Compass</strong> represents the shared values that connect humanity. 
+                    While beliefs differ, principles like compassion, charity, pursuit of knowledge, and respect for life are universal. 
+                    By understanding and valuing these diverse contributions, we build a united world.
+                `
+            }
+        ];
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d', { alpha: false }); // Optimize for no transparency on base layer
+        
+        let gameState = {
+            currentLevelIndex: 0,
+            player: {
+                x: 0,
+                y: 0,
+                width: 32,
+                height: 48,
+                speed: 4,
+                vx: 0,
+                vy: 0,
+                color: '#38bdf8', // Light blue protagonist
+                facing: 'down',
+                isMoving: false,
+                frame: 0
+            },
+            camera: { x: 0, y: 0 },
+            inventory: [], // Store collected crystal IDs
+            levelData: null, // Current map data
+            entities: [], // NPCs, items, interactables
+            particles: [], // For visual effects
+            dialogueQueue: [],
+            isDialogueActive: false,
+            keys: { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowLeft: false, ArrowDown: false, ArrowRight: false, Space: false },
+            lastTime: 0,
+            isTransitioning: false,
+            gameStarted: false
+        };
+
+        // Resize handler
+        function resize() {
+            // Keep aspect ratio but fit screen
+            const container = document.getElementById('game-container');
+            const aspect = CANVAS_WIDTH / CANVAS_HEIGHT;
+            let newWidth = container.clientWidth * 0.95;
+            let newHeight = container.clientHeight * 0.95;
+
+            if (newWidth / newHeight > aspect) {
+                newWidth = newHeight * aspect;
+            } else {
+                newHeight = newWidth / aspect;
+            }
+
+            canvas.style.width = `${newWidth}px`;
+            canvas.style.height = `${newHeight}px`;
+            
+            // Set internal resolution
+            canvas.width = CANVAS_WIDTH;
+            canvas.height = CANVAS_HEIGHT;
+            
+            // Re-render immediately to prevent flicker
+            if (gameState.gameStarted) render();
+        }
+
+        window.addEventListener('resize', resize);
+
+        // Input listeners (Keyboard)
+        window.addEventListener('keydown', (e) => {
+            if (gameState.keys.hasOwnProperty(e.key) || gameState.keys.hasOwnProperty(e.code)) {
+                gameState.keys[e.key] = true;
+                if (e.code === 'Space') gameState.keys.Space = true;
+                
+                // Prevent default scrolling for arrows and space
+                if(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.code) > -1) {
+                    e.preventDefault();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (gameState.keys.hasOwnProperty(e.key) || gameState.keys.hasOwnProperty(e.code)) {
+                gameState.keys[e.key] = false;
+                if (e.code === 'Space') {
+                    gameState.keys.Space = false;
+                    handleAction();
+                }
+            }
+        });
+
+        // Mobile Controls Input
+        function setupMobileControls() {
+            const bindBtn = (id, key) => {
+                const el = document.getElementById(id);
+                el.addEventListener('touchstart', (e) => { e.preventDefault(); gameState.keys[key] = true; }, {passive: false});
+                el.addEventListener('touchend', (e) => { e.preventDefault(); gameState.keys[key] = false; }, {passive: false});
+                el.addEventListener('mousedown', (e) => { gameState.keys[key] = true; });
+                el.addEventListener('mouseup', (e) => { gameState.keys[key] = false; });
+                el.addEventListener('mouseleave', (e) => { gameState.keys[key] = false; });
+            };
+            bindBtn('btn-up', 'ArrowUp');
+            bindBtn('btn-down', 'ArrowDown');
+            bindBtn('btn-left', 'ArrowLeft');
+            bindBtn('btn-right', 'ArrowRight');
+
+            const actBtn = document.getElementById('action-btn');
+            const triggerAction = (e) => { e.preventDefault(); handleAction(); };
+            actBtn.addEventListener('touchstart', triggerAction, {passive: false});
+            actBtn.addEventListener('mousedown', triggerAction);
+        }
+
+        // Setup Dialogue Click/Touch to advance
+        document.getElementById('dialogue-box').addEventListener('click', handleAction);
+        document.getElementById('dialogue-box').addEventListener('touchstart', (e) => { e.preventDefault(); handleAction(); }, {passive: false});
+
+
+        function generateLevel(realmIndex) {
+            const realm = REALMS[realmIndex];
+            const width = 40; // in tiles
+            const height = 30;
+            let map = new Array(width * height).fill(0);
+            let entities = [];
+            
+            // Base generation (walls around edge)
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    if (x === 0 || x === width - 1 || y === 0 || y === height - 1) {
+                        map[y * width + x] = 1; // Wall
+                    }
+                }
+            }
+
+            // Central hub area logic
+            gameState.player.x = (width / 2) * TILE_SIZE;
+            gameState.player.y = (height - 5) * TILE_SIZE;
+
+            // Generate specific thematic elements based on realm
+            let interactables = [];
+            
+            switch (realm.id) {
+                case 'prologue':
+                    // Floating library clouds
+                    addDecor(map, width, height, 10, 2); // Bookshelves
+                    entities.push(createNPC('Wise Guide', '👴', width/2, height/2 - 2, realm.introDialogue));
+                    entities.push(createPortal(width/2, 5, 1)); // Portal to Level 1
+                    break;
+                case 'buddhism': // Garden
+                    addDecor(map, width, height, 15, 3); // Trees/Ponds
+                    entities.push(createNPC('Monk', '🧘', width/2, height - 8, realm.introDialogue));
+                    // 3 Lotus flowers to collect
+                    interactables = [
+                        createCollectible('Lotus', '🌸', 10, 10, 'QuestItem'),
+                        createCollectible('Lotus', '🌸', 30, 10, 'QuestItem'),
+                        createCollectible('Lotus', '🌸', 20, 5, 'QuestItem')
+                    ];
+                    entities.push(...interactables);
+                    break;
+                case 'hinduism': // Dharma
+                    addDecor(map, width, height, 12, 4); // Pillars/Statues
+                    entities.push(createNPC('Artisan', '👩🏽', width/2, height - 8, realm.introDialogue));
+                    interactables = [
+                        createCollectible('Pattern Piece', '✨', 8, 15, 'QuestItem'),
+                        createCollectible('Pattern Piece', '✨', 32, 15, 'QuestItem'),
+                        createCollectible('Pattern Piece', '✨', 20, 8, 'QuestItem')
+                    ];
+                    entities.push(...interactables);
+                    break;
+                case 'islam': // Desert
+                    addDecor(map, width, height, 10, 5); // Dunes/Desks
+                    entities.push(createNPC('Scholar', '👳', width/2, height - 8, realm.introDialogue));
+                    interactables = [
+                        createCollectible('Star Chart', '⭐', 15, 12, 'QuestItem'),
+                        createCollectible('Medical Scroll', '📜', 25, 12, 'QuestItem'),
+                        createCollectible('Astrolabe', '🧭', 20, 6, 'QuestItem')
+                    ];
+                    entities.push(...interactables);
+                    break;
+                case 'christianity': // Kingdom of Light
+                    addDecor(map, width, height, 8, 6); // Pews/Stained glass bases
+                    entities.push(createNPC('Helper', '🧑‍🌾', width/2, height - 8, realm.introDialogue));
+                    interactables = [
+                        createCollectible('Bread', '🍞', 12, 10, 'QuestItem'),
+                        createCollectible('Blanket', '🧶', 28, 10, 'QuestItem'),
+                        createCollectible('Medicine', '🩹', 20, 18, 'QuestItem')
+                    ];
+                    entities.push(...interactables);
+                    break;
+                 case 'judaism': // Scroll Valley
+                    addDecor(map, width, height, 14, 7); // Stone tablets
+                    entities.push(createNPC('Historian', '🧔', width/2, height - 8, realm.introDialogue));
+                    interactables = [
+                        createCollectible('Stone Fragment', '🪨', 10, 8, 'QuestItem'),
+                        createCollectible('Stone Fragment', '🪨', 30, 8, 'QuestItem'),
+                        createCollectible('Stone Fragment', '🪨', 20, 20, 'QuestItem')
+                    ];
+                    entities.push(...interactables);
+                    break;
+                case 'taoism': // Mountains
+                    addDecor(map, width, height, 15, 8); // Bamboo/Rocks
+                    entities.push(createNPC('Elder', '🧙‍♂️', width/2, height - 8, realm.introDialogue));
+                    interactables = [
+                        createCollectible('Water Essence', '💧', 12, 15, 'QuestItem'),
+                        createCollectible('Wood Essence', '🪵', 28, 15, 'QuestItem'),
+                        createCollectible('Stone Balance', '🪨', 20, 8, 'QuestItem')
+                    ];
+                    entities.push(...interactables);
+                    break;
+                case 'finale':
+                    addDecor(map, width, height, 0, 0); // Open space
+                    entities.push(createNPC('Wise Guide', '👴', width/2, height/2 + 5, realm.introDialogue));
+                    // The central mosaic
+                    entities.push({
+                        type: 'Mosaic',
+                        x: width/2 * TILE_SIZE,
+                        y: (height/2 - 2) * TILE_SIZE,
+                        width: TILE_SIZE * 4,
+                        height: TILE_SIZE * 4,
+                        hitbox: {x:0, y:0, w: TILE_SIZE*4, h: TILE_SIZE*4},
+                        interactable: true,
+                        onInteract: () => checkFinale()
+                    });
+                    break;
+            }
+
+            // Add the main Realm Crystal if not prologue or finale
+            if (realm.crystalName) {
+                // Crystal appears after quest items are collected. Handled in update loop.
+                gameState.questProgress = 0;
+                gameState.questTotal = interactables.length;
+            }
+
+            return { map, width, height, entities, realm };
+        }
+
+        // Helper to sprinkle decorative obstacles
+        function addDecor(map, w, h, count, type) {
+            for(let i=0; i<count; i++) {
+                let rx = Math.floor(Math.random() * (w - 4)) + 2;
+                let ry = Math.floor(Math.random() * (h - 10)) + 2;
+                // Don't place near player start
+                if (ry > h - 8 && rx > w/2 - 3 && rx < w/2 + 3) continue;
+                map[ry * w + rx] = type;
+            }
+        }
+
+        function createNPC(name, emoji, gridX, gridY, dialogData) {
+            return {
+                type: 'NPC',
+                name: name,
+                emoji: emoji,
+                x: gridX * TILE_SIZE,
+                y: gridY * TILE_SIZE,
+                width: TILE_SIZE,
+                height: TILE_SIZE,
+                hitbox: {x: 0, y: 0, w: TILE_SIZE, h: TILE_SIZE}, // Relative to x,y
+                interactable: true,
+                onInteract: () => startDialogue(dialogData)
+            };
+        }
+
+        function createCollectible(name, emoji, gridX, gridY, subtype) {
+            return {
+                type: 'Item',
+                subtype: subtype, // 'QuestItem' or 'RealmCrystal'
+                name: name,
+                emoji: emoji,
+                x: gridX * TILE_SIZE,
+                y: gridY * TILE_SIZE,
+                width: TILE_SIZE,
+                height: TILE_SIZE,
+                hitbox: {x: 8, y: 8, w: TILE_SIZE-16, h: TILE_SIZE-16},
+                collected: false,
+                floatOffset: 0
+            };
+        }
+
+        function createPortal(gridX, gridY, targetLevelIndex) {
+            return {
+                type: 'Portal',
+                x: gridX * TILE_SIZE,
+                y: gridY * TILE_SIZE,
+                width: TILE_SIZE * 2,
+                height: TILE_SIZE * 2,
+                hitbox: {x: 0, y: 0, w: TILE_SIZE*2, h: TILE_SIZE*2},
+                target: targetLevelIndex,
+                rotation: 0
+            };
+        }
+
+        function spawnRealmCrystal() {
+            const lData = gameState.levelData;
+            const rData = lData.realm;
+            // Spawn near center top
+            let cx = (lData.width / 2) * TILE_SIZE;
+            let cy = 8 * TILE_SIZE;
+            
+            let crystal = createCollectible(rData.crystalName, rData.symbol, lData.width/2, 8, 'RealmCrystal');
+            lData.entities.push(crystal);
+            
+            // Create particle explosion
+            for(let i=0; i<30; i++) {
+                gameState.particles.push(createParticle(cx + TILE_SIZE/2, cy + TILE_SIZE/2, rData.crystalColor));
+            }
+            
+            startDialogue([{speaker: 'System', text: `The realm recognizes your effort. The ${rData.crystalName} has appeared!` }]);
+        }
+
+
+        function loadLevel(index) {
+            if (index >= REALMS.length) return; // Game over/Win state
+            
+            gameState.isTransitioning = true;
+            const transitionEl = document.getElementById('level-transition');
+            transitionEl.style.opacity = '1';
+
+            setTimeout(() => {
+                gameState.currentLevelIndex = index;
+                gameState.levelData = generateLevel(index);
+                
+                // Reset player physics
+                gameState.player.vx = 0;
+                gameState.player.vy = 0;
+                gameState.player.isMoving = false;
+                
+                // Update UI
+                updateUI();
+                
+                // Show intro dialogue automatically
+                if (gameState.levelData.realm.introDialogue) {
+                    setTimeout(() => startDialogue(gameState.levelData.realm.introDialogue), 500);
+                }
+
+                transitionEl.style.opacity = '0';
+                setTimeout(() => { gameState.isTransitioning = false; }, 1000);
+            }, 1000);
+        }
+
+        function updateUI() {
+            const realm = gameState.levelData.realm;
+            document.getElementById('level-title').innerText = realm.name;
+            document.getElementById('level-subtitle').innerText = realm.subtitle;
+            document.getElementById('level-info-panel').style.borderColor = realm.themeColor;
+
+            // Render compass slots based on total non-prologue/finale realms
+            const slotsContainer = document.getElementById('compass-slots');
+            slotsContainer.innerHTML = '';
+            
+            let realmCrystals = REALMS.filter(r => r.crystalName);
+            realmCrystals.forEach(r => {
+                const slot = document.createElement('div');
+                slot.className = 'crystal-slot';
+                slot.style.borderColor = r.crystalColor;
+                
+                // Check if we have it
+                if (gameState.inventory.includes(r.id)) {
+                    slot.classList.add('filled');
+                    slot.innerText = r.symbol;
+                    slot.style.color = r.crystalColor;
+                }
+                slotsContainer.appendChild(slot);
+            });
+        }
+
+        function startDialogue(dialogueArray) {
+            gameState.dialogueQueue = [...dialogueArray];
+            gameState.isDialogueActive = true;
+            showNextDialogue();
+        }
+
+        function showNextDialogue() {
+            if (gameState.dialogueQueue.length > 0) {
+                const diag = gameState.dialogueQueue.shift();
+                document.getElementById('speaker-name').innerText = diag.speaker;
+                document.getElementById('dialogue-content').innerText = diag.text;
+                
+                // Adjust styling based on speaker
+                const box = document.getElementById('dialogue-box');
+                box.classList.add('active');
+                if (diag.speaker === 'System') {
+                    box.style.borderLeftColor = '#3b82f6';
+                    document.getElementById('speaker-name').style.color = '#3b82f6';
+                } else {
+                    box.style.borderLeftColor = '#facc15';
+                    document.getElementById('speaker-name').style.color = '#facc15';
+                }
+            } else {
+                endDialogue();
+            }
+        }
+
+        function endDialogue() {
+            gameState.isDialogueActive = false;
+            document.getElementById('dialogue-box').classList.remove('active');
+        }
+
+        function showEncyclopedia(realmData) {
+            const screen = document.getElementById('encyclopedia-screen');
+            document.getElementById('encyclopedia-title').innerText = `Knowledge Found: ${realmData.name}`;
+            document.getElementById('encyclopedia-content').innerHTML = realmData.encyclopedia;
+            screen.classList.remove('hidden');
+        }
+
+        document.getElementById('close-encyclopedia').addEventListener('click', () => {
+            document.getElementById('encyclopedia-screen').classList.add('hidden');
+            // If we just got a crystal, spawn portal to next level
+            spawnNextLevelPortal();
+        });
+
+
+        function handleAction() {
+            if (gameState.isTransitioning) return;
+
+            if (gameState.isDialogueActive) {
+                showNextDialogue();
+                return;
+            }
+
+            // Check interactions with entities
+            const p = gameState.player;
+            const interactRange = TILE_SIZE; // Check area in front of player
+            
+            let checkX = p.x;
+            let checkY = p.y;
+            
+            // Adjust check point based on facing direction
+            if (p.facing === 'up') checkY -= interactRange;
+            if (p.facing === 'down') checkY += interactRange;
+            if (p.facing === 'left') checkX -= interactRange;
+            if (p.facing === 'right') checkX += interactRange;
+
+            const interactBox = { x: checkX, y: checkY, w: p.width, h: p.height };
+
+            for (let ent of gameState.levelData.entities) {
+                if (!ent.interactable) continue;
+                
+                const entBox = { 
+                    x: ent.x + (ent.hitbox ? ent.hitbox.x : 0), 
+                    y: ent.y + (ent.hitbox ? ent.hitbox.y : 0), 
+                    w: ent.hitbox ? ent.hitbox.w : ent.width, 
+                    h: ent.hitbox ? ent.hitbox.h : ent.height 
+                };
+
+                if (checkCollision(interactBox, entBox)) {
+                    if (ent.onInteract) ent.onInteract();
+                    break; // Only interact with one thing at a time
+                }
+            }
+        }
+
+        function checkCollision(r1, r2) {
+            return (r1.x < r2.x + r2.w &&
+                    r1.x + r1.w > r2.x &&
+                    r1.y < r2.y + r2.h &&
+                    r1.y + r1.h > r2.y);
+        }
+
+        function isWall(x, y) {
+            const gridX = Math.floor(x / TILE_SIZE);
+            const gridY = Math.floor(y / TILE_SIZE);
+            const map = gameState.levelData.map;
+            const w = gameState.levelData.width;
+            
+            if (gridX < 0 || gridX >= w || gridY < 0 || gridY >= gameState.levelData.height) return true;
+            return map[gridY * w + gridX] > 0;
+        }
+
+        function update(dt) {
+            if (gameState.isTransitioning) return;
+
+            // 1. Handle Input & Movement (only if dialogue is closed)
+            if (!gameState.isDialogueActive) {
+                const p = gameState.player;
+                let dx = 0; let dy = 0;
+
+                if (gameState.keys.w || gameState.keys.ArrowUp) { dy = -1; p.facing = 'up'; }
+                if (gameState.keys.s || gameState.keys.ArrowDown) { dy = 1; p.facing = 'down'; }
+                if (gameState.keys.a || gameState.keys.ArrowLeft) { dx = -1; p.facing = 'left'; }
+                if (gameState.keys.d || gameState.keys.ArrowRight) { dx = 1; p.facing = 'right'; }
+
+                // Normalize diagonal movement
+                if (dx !== 0 && dy !== 0) {
+                    const length = Math.sqrt(dx * dx + dy * dy);
+                    dx /= length;
+                    dy /= length;
+                }
+
+                p.vx = dx * p.speed;
+                p.vy = dy * p.speed;
+                p.isMoving = (dx !== 0 || dy !== 0);
+
+                if (p.isMoving) {
+                    p.frame += dt * 5; // Animation speed
+                } else {
+                    p.frame = 0;
+                }
+
+                // Predict next position
+                let nextX = p.x + p.vx;
+                let nextY = p.y + p.vy;
+
+                // Collision detection against walls (Check corners of player hitbox)
+                const margin = 4; // Tolerance
+                const hw = p.width / 2;
+                // Check X axis
+                if (!isWall(nextX + margin, p.y + margin) && 
+                    !isWall(nextX + p.width - margin, p.y + margin) &&
+                    !isWall(nextX + margin, p.y + p.height - margin) &&
+                    !isWall(nextX + p.width - margin, p.y + p.height - margin)) {
+                    p.x = nextX;
+                }
+                // Check Y axis
+                if (!isWall(p.x + margin, nextY + margin) && 
+                    !isWall(p.x + p.width - margin, nextY + margin) &&
+                    !isWall(p.x + margin, nextY + p.height - margin) &&
+                    !isWall(p.x + p.width - margin, nextY + p.height - margin)) {
+                    p.y = nextY;
+                }
+                
+                // Keep player in bounds
+                p.x = Math.max(0, Math.min(p.x, gameState.levelData.width * TILE_SIZE - p.width));
+                p.y = Math.max(0, Math.min(p.y, gameState.levelData.height * TILE_SIZE - p.height));
+
+                // 2. Check Overlaps (Items, Portals)
+                const pBox = { x: p.x, y: p.y, w: p.width, h: p.height };
+                
+                for (let i = gameState.levelData.entities.length - 1; i >= 0; i--) {
+                    let ent = gameState.levelData.entities[i];
+                    
+                    if (ent.type === 'Item' && !ent.collected) {
+                        const eBox = { x: ent.x + ent.hitbox.x, y: ent.y + ent.hitbox.y, w: ent.hitbox.w, h: ent.hitbox.h };
+                        if (checkCollision(pBox, eBox)) {
+                            handleItemPickup(ent, i);
+                        }
+                    } else if (ent.type === 'Portal') {
+                        const eBox = { x: ent.x + ent.hitbox.x, y: ent.y + ent.hitbox.y, w: ent.hitbox.w, h: ent.hitbox.h };
+                        if (checkCollision(pBox, eBox)) {
+                            // Move player slightly away so they don't immediately trigger it again
+                            p.y += TILE_SIZE; 
+                            loadLevel(ent.target);
+                        }
+                    }
+                }
+            }
+
+            // 3. Update Camera
+            const targetCamX = gameState.player.x + gameState.player.width / 2 - CANVAS_WIDTH / 2;
+            const targetCamY = gameState.player.y + gameState.player.height / 2 - CANVAS_HEIGHT / 2;
+            
+            // Smooth camera follow
+            gameState.camera.x += (targetCamX - gameState.camera.x) * 0.1;
+            gameState.camera.y += (targetCamY - gameState.camera.y) * 0.1;
+
+            // Clamp camera to map bounds
+            const maxCamX = gameState.levelData.width * TILE_SIZE - CANVAS_WIDTH;
+            const maxCamY = gameState.levelData.height * TILE_SIZE - CANVAS_HEIGHT;
+            gameState.camera.x = Math.max(0, Math.min(gameState.camera.x, maxCamX));
+            gameState.camera.y = Math.max(0, Math.min(gameState.camera.y, maxCamY));
+
+            // 4. Update Animations & Particles
+            gameState.levelData.entities.forEach(ent => {
+                if (ent.type === 'Item') ent.floatOffset = Math.sin(Date.now() / 200) * 5;
+                if (ent.type === 'Portal') ent.rotation += 2 * dt;
+            });
+
+            for (let i = gameState.particles.length - 1; i >= 0; i--) {
+                let p = gameState.particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= dt;
+                if (p.life <= 0) gameState.particles.splice(i, 1);
+            }
+        }
+
+        function handleItemPickup(item, index) {
+            item.collected = true;
+            gameState.levelData.entities.splice(index, 1); // Remove from world
+
+            // Create particles
+            for(let j=0; j<10; j++) {
+                gameState.particles.push(createParticle(item.x + TILE_SIZE/2, item.y + TILE_SIZE/2, '#ffffff'));
+            }
+
+            if (item.subtype === 'QuestItem') {
+                gameState.questProgress++;
+                if (gameState.questProgress >= gameState.questTotal) {
+                    spawnRealmCrystal();
+                }
+            } else if (item.subtype === 'RealmCrystal') {
+                const realm = gameState.levelData.realm;
+                gameState.inventory.push(realm.id);
+                updateUI();
+                
+                // Show Encyclopedia entry about this realm
+                showEncyclopedia(realm);
+            }
+        }
+
+        function createParticle(x, y, color) {
+            return {
+                x: x, y: y,
+                vx: (Math.random() - 0.5) * 4,
+                vy: (Math.random() - 0.5) * 4,
+                color: color,
+                life: Math.random() * 0.5 + 0.5,
+                maxLife: 1
+            };
+        }
+        
+        function spawnNextLevelPortal() {
+            const lData = gameState.levelData;
+            // Spawn near center
+            let px = lData.width / 2;
+            let py = lData.height / 2;
+            let nextIndex = gameState.currentLevelIndex + 1;
+            
+            // Check if we have all required crystals before showing finale portal
+            if (nextIndex === REALMS.length - 1) {
+                let required = REALMS.filter(r => r.crystalName).length;
+                if (gameState.inventory.length < required) {
+                    // This shouldn't logically happen given linear progression, but good safeguard
+                    return; 
+                }
+            }
+
+            lData.entities.push(createPortal(px, py, nextIndex));
+            startDialogue([{speaker: 'System', text: 'A portal has opened to the next realm.'}]);
+        }
+        
+        function checkFinale() {
+            let required = REALMS.filter(r => r.crystalName).length;
+            if (gameState.inventory.length >= required) {
+                // Trigger win sequence
+                gameState.isTransitioning = true;
+                
+                // Big particle explosion
+                const cx = (gameState.levelData.width/2) * TILE_SIZE;
+                const cy = (gameState.levelData.height/2) * TILE_SIZE;
+                for(let i=0; i<100; i++) {
+                    const colors = ['#facc15', '#ec4899', '#34d399', '#60a5fa', '#a78bfa', '#f87171'];
+                    gameState.particles.push(createParticle(cx, cy, colors[Math.floor(Math.random()*colors.length)]));
+                }
+                
+                setTimeout(() => {
+                    document.getElementById('victory-screen').classList.remove('hidden');
+                }, 2000);
+            } else {
+                startDialogue([{speaker: 'Wise Guide', text: 'You must gather all the crystals before the Compass can be restored.'}]);
+            }
+        }
+
+
+        function render() {
+            if (!gameState.levelData) return;
+
+            // Clear canvas with background color of realm
+            ctx.fillStyle = gameState.levelData.realm.bgColor;
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            ctx.save();
+            // Apply camera transform
+            ctx.translate(-Math.floor(gameState.camera.x), -Math.floor(gameState.camera.y));
+
+            // 1. Draw Map Base
+            drawMap();
+
+            // 2. Sort Entities by Y position for depth (pseudo-3D)
+            let renderList = [...gameState.levelData.entities];
+            // Add player to render list
+            renderList.push(gameState.player);
+            
+            renderList.sort((a, b) => {
+                let aY = a.y + (a.height || TILE_SIZE);
+                let bY = b.y + (b.height || TILE_SIZE);
+                return aY - bY;
+            });
+
+            // 3. Draw Entities
+            for (let ent of renderList) {
+                if (ent === gameState.player) {
+                    drawPlayer(ent);
+                } else if (ent.type === 'Item') {
+                    drawItem(ent);
+                } else if (ent.type === 'NPC') {
+                    drawNPC(ent);
+                } else if (ent.type === 'Portal') {
+                    drawPortal(ent);
+                } else if (ent.type === 'Mosaic') {
+                    drawMosaic(ent);
+                }
+            }
+
+            // 4. Draw Particles
+            for (let p of gameState.particles) {
+                ctx.globalAlpha = p.life / p.maxLife;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+
+            ctx.restore(); // Remove camera transform
+        }
+
+        function drawMap() {
+            const map = gameState.levelData.map;
+            const w = gameState.levelData.width;
+            const h = gameState.levelData.height;
+            const realmId = gameState.levelData.realm.id;
+            
+            // Determine wall colors based on realm
+            let wallColor, wallAccent;
+            switch(realmId) {
+                case 'prologue': wallColor = '#1e293b'; wallAccent = '#334155'; break;
+                case 'buddhism': wallColor = '#f472b6'; wallAccent = '#db2777'; break; // Pinkish walls
+                case 'hinduism': wallColor = '#fcd34d'; wallAccent = '#d97706'; break; // Gold walls
+                case 'islam': wallColor = '#6ee7b7'; wallAccent = '#059669'; break; // Greenish walls
+                case 'christianity': wallColor = '#93c5fd'; wallAccent = '#2563eb'; break; // Blue walls
+                case 'judaism': wallColor = '#a5b4fc'; wallAccent = '#4f46e5'; break; // Indigo walls
+                case 'taoism': wallColor = '#5eead4'; wallAccent = '#0d9488'; break; // Teal walls
+                case 'finale': wallColor = '#475569'; wallAccent = '#1e293b'; break;
+                default: wallColor = '#94a3b8'; wallAccent = '#475569';
+            }
+
+            // Only draw tiles within camera view (optimization)
+            const startCol = Math.floor(gameState.camera.x / TILE_SIZE);
+            const endCol = startCol + (CANVAS_WIDTH / TILE_SIZE) + 1;
+            const startRow = Math.floor(gameState.camera.y / TILE_SIZE);
+            const endRow = startRow + (CANVAS_HEIGHT / TILE_SIZE) + 1;
+
+            for (let y = Math.max(0, startRow); y < Math.min(h, endRow); y++) {
+                for (let x = Math.max(0, startCol); x < Math.min(w, endCol); x++) {
+                    let tile = map[y * w + x];
+                    let px = x * TILE_SIZE;
+                    let py = y * TILE_SIZE;
+
+                    if (tile === 1) {
+                        // Base Wall Block
+                        ctx.fillStyle = wallColor;
+                        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                        
+                        // Top pseudo-3d effect
+                        ctx.fillStyle = wallAccent;
+                        ctx.fillRect(px, py, TILE_SIZE, 8);
+                        
+                        // Outline
+                        ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+                        ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
+                    } else if (tile > 1) {
+                        // Decorative elements based on tile type
+                        drawDecor(px, py, tile, realmId);
+                    } else {
+                        // Floor pattern (subtle grid or dots)
+                        if ((x + y) % 2 === 0) {
+                            ctx.fillStyle = 'rgba(0,0,0,0.03)';
+                            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                        }
+                    }
+                }
+            }
+        }
+
+        function drawDecor(x, y, type, realmId) {
+            ctx.fillStyle = 'rgba(0,0,0,0.1)'; // Shadow
+            ctx.beginPath();
+            ctx.ellipse(x + TILE_SIZE/2, y + TILE_SIZE - 4, TILE_SIZE/2.5, 6, 0, 0, Math.PI*2);
+            ctx.fill();
+
+            ctx.font = '30px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            let icon = '';
+            // Assign icons based on type set in generateLevel
+            if (type === 2) icon = '📚'; // Bookshelf/Library
+            if (type === 3) icon = (x%2===0)?'🌳':'🏮'; // Garden
+            if (type === 4) icon = '🛕'; // Dharma pillar
+            if (type === 5) icon = '🌴'; // Oasis/Desert
+            if (type === 6) icon = '🪑'; // Pews/Church
+            if (type === 7) icon = '🪦'; // Stone tablets
+            if (type === 8) icon = '🎋'; // Bamboo
+            
+            ctx.fillText(icon, x + TILE_SIZE/2, y + TILE_SIZE/2);
+        }
+
+        function drawPlayer(p) {
+            // Shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.2)';
+            ctx.beginPath();
+            ctx.ellipse(p.x + p.width/2, p.y + p.height - 4, p.width/2, 6, 0, 0, Math.PI*2);
+            ctx.fill();
+
+            // Simple procedurally drawn character (A robed figure)
+            const bob = p.isMoving ? Math.sin(p.frame) * 3 : 0;
+            
+            // Robe Base
+            ctx.fillStyle = '#1e3a8a'; // Dark blue robe
+            ctx.beginPath();
+            ctx.moveTo(p.x + 4, p.y + p.height + bob);
+            ctx.lineTo(p.x + p.width - 4, p.y + p.height + bob);
+            ctx.lineTo(p.x + p.width - 8, p.y + 16 + bob);
+            ctx.lineTo(p.x + 8, p.y + 16 + bob);
+            ctx.fill();
+            
+            // Cape/Accent
+            ctx.fillStyle = '#facc15'; // Gold trim
+            ctx.fillRect(p.x + 10, p.y + 16 + bob, p.width - 20, p.height - 20);
+
+            // Head (Hooded)
+            ctx.fillStyle = '#3b82f6';
+            ctx.beginPath();
+            ctx.arc(p.x + p.width/2, p.y + 12 + bob, 10, 0, Math.PI*2);
+            ctx.fill();
+            
+            // Glowing compass amulet
+            ctx.fillStyle = '#60a5fa';
+            ctx.beginPath();
+            ctx.arc(p.x + p.width/2, p.y + 24 + bob, 4, 0, Math.PI*2);
+            ctx.fill();
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#60a5fa';
+            ctx.fill();
+            ctx.shadowBlur = 0; // reset
+        }
+
+        function drawNPC(npc) {
+            // Shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.2)';
+            ctx.beginPath();
+            ctx.ellipse(npc.x + npc.width/2, npc.y + npc.height - 4, npc.width/2.5, 5, 0, 0, Math.PI*2);
+            ctx.fill();
+
+            // Draw Emoji character
+            ctx.font = '36px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            // Subtle idle bob
+            const bob = Math.sin(Date.now() / 300 + npc.x) * 2;
+            ctx.fillText(npc.emoji, npc.x + npc.width/2, npc.y + npc.height/2 + bob);
+
+            // Interaction indicator "!"
+            if (Math.sin(Date.now() / 200) > 0) {
+                ctx.fillStyle = '#facc15';
+                ctx.font = 'bold 20px Arial';
+                ctx.fillText('!', npc.x + npc.width/2, npc.y - 10 + bob);
+            }
+        }
+
+        function drawItem(item) {
+            const cx = item.x + item.width/2;
+            const cy = item.y + item.height/2 + item.floatOffset;
+
+            // Glow effect
+            let glowColor = item.subtype === 'RealmCrystal' ? gameState.levelData.realm.crystalColor : '#facc15';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = glowColor;
+            
+            // Base shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            ctx.shadowBlur = 0; // don't blur shadow
+            ctx.beginPath();
+            ctx.ellipse(item.x + item.width/2, item.y + item.height - 2, 10, 3, 0, 0, Math.PI*2);
+            ctx.fill();
+
+            // Restore glow for item
+            ctx.shadowBlur = 15;
+            ctx.font = item.subtype === 'RealmCrystal' ? '40px Arial' : '28px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(item.emoji, cx, cy);
+            
+            ctx.shadowBlur = 0; // reset
+        }
+
+        function drawPortal(portal) {
+            const cx = portal.x + portal.width/2;
+            const cy = portal.y + portal.height/2;
+            
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(portal.rotation);
+            
+            // Portal rings
+            ctx.lineWidth = 4;
+            for(let i=1; i<=3; i++) {
+                ctx.strokeStyle = `rgba(167, 139, 250, ${1 - i*0.2})`; // Purple hue
+                ctx.beginPath();
+                ctx.arc(0, 0, (portal.width/2 - 10) * (i/3), 0, Math.PI*2);
+                ctx.stroke();
+            }
+            
+            // Core
+            ctx.fillStyle = 'rgba(233, 213, 255, 0.8)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 15, 0, Math.PI*2);
+            ctx.fill();
+            
+            ctx.restore();
+
+            // Particles pulling in
+            if (Math.random() > 0.5) {
+                let angle = Math.random() * Math.PI * 2;
+                let r = portal.width/2;
+                gameState.particles.push({
+                    x: cx + Math.cos(angle)*r,
+                    y: cy + Math.sin(angle)*r,
+                    vx: -Math.cos(angle)*2,
+                    vy: -Math.sin(angle)*2,
+                    color: '#c084fc',
+                    life: 0.5,
+                    maxLife: 0.5
+                });
+            }
+        }
+        
+        function drawMosaic(mosaic) {
+            const cx = mosaic.x + mosaic.width/2;
+            const cy = mosaic.y + mosaic.height/2;
+            
+            // Base pedestal
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + 20, mosaic.width/2, mosaic.height/3, 0, 0, Math.PI*2);
+            ctx.fill();
+            
+            // Draw compass slots
+            let radius = 50;
+            let crystals = REALMS.filter(r => r.crystalName);
+            let numCrystals = crystals.length;
+            
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#475569';
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius + 10, 0, Math.PI*2);
+            ctx.stroke();
+            
+            crystals.forEach((r, i) => {
+                let angle = (i / numCrystals) * Math.PI * 2 - Math.PI/2;
+                let sx = cx + Math.cos(angle) * radius;
+                let sy = cy + Math.sin(angle) * radius;
+                
+                // Draw slot
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.arc(sx, sy, 15, 0, Math.PI*2);
+                ctx.fill();
+                ctx.stroke();
+                
+                // If player has it, draw crystal in slot
+                if (gameState.inventory.includes(r.id)) {
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = r.crystalColor;
+                    ctx.fillStyle = r.crystalColor;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, 10, 0, Math.PI*2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+            });
+            
+            // Center Piece (Only glows if all collected)
+            if (gameState.inventory.length >= numCrystals) {
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#ffffff';
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 20, 0, Math.PI*2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        function gameLoop(timestamp) {
+            if (!gameState.lastTime) gameState.lastTime = timestamp;
+            const dt = (timestamp - gameState.lastTime) / 1000; // Delta time in seconds
+            gameState.lastTime = timestamp;
+
+            // Cap dt to prevent massive jumps on lag/tab switch
+            if (dt < 0.1) {
+                update(dt);
+                if (gameState.gameStarted) {
+                    render();
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function initGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            resize(); // Ensure canvas is sized correctly
+            setupMobileControls();
+            
+            gameState.gameStarted = true;
+            // Start at prologue
+            loadLevel(0);
+            
+            // Start game loop
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Event Listeners for UI
+        document.getElementById('start-btn').addEventListener('click', initGame);
+
+        // Pre-flight setup
+        resize();
+
+    </script>
+</body>
+</html>
